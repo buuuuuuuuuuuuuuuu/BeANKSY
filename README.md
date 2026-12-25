@@ -5,7 +5,7 @@ Persönliche Kaffeebohnen-App fürs iPhone, abgestimmt auf die Mühle DF54.
 **Ablauf:** iPhone an den NFC-Tag der Dose halten. BeANKSY öffnet sich direkt mit der aufgeklappten Kachel der Bohne in dieser Dose: Name, Gramm und Mahlgrad groß, dazu Röster, Röstdatum, Notiz und Bezüge. Dort kannst du auch die Bohne in der Dose wechseln.
 
 - **App:** https://buuuuuuuuuuuuuuuu.github.io/BeANKSY/
-- **Aktuelle Version:** 3.2 (steht auch ganz unten in der App)
+- **Aktuelle Version:** 3.3 (steht auch ganz unten in der App)
 
 ---
 
@@ -22,7 +22,7 @@ Persönliche Kaffeebohnen-App fürs iPhone, abgestimmt auf die Mühle DF54.
 | Dosen | Jeder NFC-Tag steht für eine Dose. Der Scan öffnet die App direkt mit der aufgeklappten Kachel der Bohne in dieser Dose. Dort wechselst du über „Bohne in … wechseln“ die Bohne. In der Dosen-Liste ist die zuletzt gescannte Dose markiert, dort kopierst du auch den Link für den Kurzbefehl. |
 | Sync | Über deinen Cloudflare Worker. Der Punkt neben dem Titel zeigt den Stand: grün = synchron, gelb = wartet, rot = Fehler, grau = nur lokal. Haben zwei Geräte (oder Safari und die App auf dem Home-Bildschirm) gleichzeitig etwas geändert, führt die App beides zusammen, statt etwas zu überschreiben. |
 | Sicherungen | Der Worker hebt jeden Tag den Stand vor der ersten Änderung auf, 30 Tage lang. Unter *Einstellungen → Sicherungen im Worker* holst du einen älteren Stand zurück. |
-| Darstellung | Zwei Looks: Hell heißt „Skala“ (warmes Papier, Mono-Ziffern, Mahlgrad-Lineal, Signal-Orange), Dunkel heißt „Nachtröstung“ (Espresso-Braun, Serifenschrift, runder Mahlgrad-Regler, Crema-Akzent). Oben steht groß die zuletzt per NFC gescannte Bohne. Unter *Einstellungen → Darstellung* wählst du Auto (folgt dem iPhone), Hell oder Dunkel. |
+| Darstellung | Ein Design namens „Skala“ (Mono-Ziffern, Mahlgrad-Lineal, Signal-Orange) in zwei Farbvarianten: hell auf warmem Papier, dunkel auf warmem Schwarz. Aufbau und Schrift sind in beiden gleich. Oben steht groß die zuletzt per NFC gescannte Bohne. Unter *Einstellungen → Darstellung* wählst du Auto (folgt dem iPhone), Hell oder Dunkel. |
 | Updates | Gibt es eine neuere Version, erscheint unten der Hinweis **Neu laden**. |
 | Backup | *Einstellungen → Exportieren / Importieren* als JSON-Datei. Ein Import ersetzt den aktuellen Stand. |
 | Offline | Die App läuft auch ohne Netz und lädt Änderungen hoch, sobald wieder Netz da ist. Zum Zählen der Scans braucht das iPhone Netz. |
@@ -163,6 +163,7 @@ Alle Aufrufe außer `GET /` brauchen den Token, entweder als Header `Authorizati
 
 | Version | Datum | Änderungen |
 |---|---|---|
+| 3.3 | 25.12.2026 | Dunkler Look neu: „Nachtröstung“ ist ersetzt durch die dunkle Variante von „Skala“, mit demselben Aufbau wie der helle Look |
 | 3.2 | 25.12.2026 | X oben rechts im Fenster „Bohne bearbeiten“ (und „Neue Bohne“) zum Schließen ohne Speichern |
 | 3.1 | 25.12.2026 | Notiz fürs nächste Mal: nach dem Bezug Feiner/Gröber, Weniger/Mehr oder Perfekt antippen, beim nächsten Scan steht es oben in der Kachel (kein neuer Worker-Code nötig) |
 | 3.0 | 25.11.2026 | Mahlgrad-Stepper ebenfalls in 0,1er-Schritten statt 0,5 |
