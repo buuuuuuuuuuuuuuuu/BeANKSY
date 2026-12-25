@@ -379,6 +379,12 @@
   dialog::backdrop { background: var(--backdrop); }
   dialog form { padding: 20px 18px calc(20px + var(--safe-bottom)); }
   dialog h2 { margin-top: 0; }
+  /* Kopfzeile bleibt beim Scrollen stehen, damit das X immer erreichbar ist */
+  .dialog-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -20px -18px 0; padding: 12px 10px 4px 18px; background: inherit; }
+  .dialog-head h2 { margin: 0; }
+  .dialog-x { flex: none; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--muted); display: grid; place-items: center; }
+  .dialog-x svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+  #beanForm { background: inherit; }
   dialog details { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 8px; }
   dialog details summary { cursor: pointer; color: var(--accent); padding: 8px 0; }
   .dialog-actions { display: flex; gap: 10px; margin-top: 20px; }
@@ -448,9 +454,12 @@
 
 <dialog id="beanDialog">
   <form id="beanForm" method="dialog" autocomplete="off">
-    <h2 id="formTitle">Neue Bohne</h2>
+    <div class="dialog-head">
+      <h2 id="formTitle">Neue Bohne</h2>
+      <button type="button" class="dialog-x" id="formX" aria-label="Schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
     <label for="fName">Name der Bohne</label>
-    <input id="fName" name="name" required maxlength="80" placeholder="z. B. Ethiopia Guji">
+    <input id="fName" name="name" autofocus required maxlength="80" placeholder="z. B. Ethiopia Guji">
     <div class="two">
       <div>
         <label for="fDose">Gramm pro Shot</label>
@@ -726,7 +735,7 @@ function schedulePush() {
 
 /* ---------- Version & Update-Hinweis ---------- */
 // Bei jedem Update hier, in version.json und in sw.js (CACHE) dieselbe Nummer eintragen.
-const APP_VERSION = '3.1';
+const APP_VERSION = '3.2';
 $('#appVersion').textContent = `BeANKSY · Version ${APP_VERSION}`;
 async function checkVersion() {
   try {
@@ -1239,6 +1248,7 @@ form.addEventListener('submit', e => {
 });
 
 $('#formCancel').addEventListener('click', () => dlg.close());
+$('#formX').addEventListener('click', () => dlg.close());
 $('#formDelete').addEventListener('click', async () => {
   const bean = data.beans.find(b => b.id === editingId);
   if (!bean) return;
