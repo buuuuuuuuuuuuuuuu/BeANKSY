@@ -5,7 +5,7 @@ Persönliche Kaffeebohnen-App fürs iPhone, abgestimmt auf die Mühle DF54.
 **Ablauf:** iPhone an den NFC-Tag der Dose halten. BeANKSY öffnet sich direkt mit der aufgeklappten Kachel der Bohne in dieser Dose: Name, Gramm und Mahlgrad groß, dazu Röster, Röstdatum, Notiz und Bezüge. Dort kannst du auch die Bohne in der Dose wechseln.
 
 - **App:** https://buuuuuuuuuuuuuuuu.github.io/BeANKSY/
-- **Aktuelle Version:** 3.0 (steht auch ganz unten in der App)
+- **Aktuelle Version:** 3.1 (steht auch ganz unten in der App)
 
 ---
 
@@ -15,6 +15,7 @@ Persönliche Kaffeebohnen-App fürs iPhone, abgestimmt auf die Mühle DF54.
 |---|---|
 | Bohnen | Je zwei Kacheln nebeneinander mit Name, Gramm pro Shot und Mahlgrad. Antippen klappt eine Kachel über die volle Breite auf. |
 | Aufgeklappt | −/+ in 0,1er-Schritten für Gramm und Mahlgrad, dazu Röster, Röstdatum mit Alter, Dose, Notiz und die Zahl der Bezüge per NFC. Außerdem *Bearbeiten* und *Aufgebraucht*. |
+| Notiz fürs nächste Mal | In der aufgeklappten Kachel tippst du nach dem Bezug *Feiner* oder *Gröber*, *Weniger* oder *Mehr* (auch kombiniert) oder *Perfekt*. Beim nächsten Scan steht die Notiz oben in der Kachel, z. B. „Feiner mahlen“. Hast du den Wert schon verstellt, steht dort stattdessen „Schon feiner: 12,5 → 12,3“. Nochmal antippen wählt ab. |
 | Suche | Das Suchfeld filtert die Liste schon beim Tippen. Es sucht in Name, Röster, Notiz und Dose, ohne auf Groß/Klein oder Umlaute zu achten („athiopien“ findet „Äthiopien“). Mehrere Wörter müssen alle passen. |
 | Sortierung | Neueste, A–Z oder Häufigste (nach Zahl der NFC-Scans). Die Auswahl bleibt gespeichert. |
 | Aufgebraucht | Die Bohne wandert ins Archiv unten in der Liste, und ihre Dose wird frei. Mit *Wieder aktivieren* holst du sie zurück. |
@@ -109,6 +110,7 @@ Mehr braucht es nicht. Die App zählt den Scan selbst beim Worker (Bezüge, gro�
 - **Bohne finden:** Tipp ein paar Buchstaben ins Suchfeld, und die Liste zeigt nur noch passende Bohnen.
 - **Sortieren:** Neueste, A–Z oder Häufigste. Häufigste zählt jeden NFC-Scan an einer Dose als einen Bezug der Bohne, die gerade darin ist.
 - **Mahlgrad nachjustieren:** Bohne aufklappen und **− / +** nutzen. Genaue Werte trägst du über **Bearbeiten** ein.
+- **Nach dem Bezug:** In der Kachel antippen, was du beim nächsten Mal ändern würdest, oder **Perfekt**. Beim nächsten Scan siehst du es wieder.
 - **Bohne leer:** Bohne aufklappen und auf **Aufgebraucht** tippen.
 - **Neue Bohne in eine alte Dose:** Bohne anlegen und die Dose auswählen. Der Kurzbefehl bleibt gleich.
 
@@ -132,11 +134,14 @@ Mehr braucht es nicht. Die App zählt den Scan selbst beim Worker (Bezüge, gro�
   "updatedAt": 1763740000000,
   "beans": [{ "id": "…", "name": "Ethiopia Guji", "dose": 18, "grind": 12.5,
                "roaster": "", "roastDate": "2026-11-01", "notes": "",
+               "next": { "g": -1, "d": 0, "grind": 12.5, "dose": 18, "at": 1763740000000 },
                "archived": false, "createdAt": 1763740000000, "u": 1763740000000 }],
   "tags":  [{ "id": "dose-1", "label": "Dose 1", "beanId": "…", "u": 1763740000000 }],
   "deleted": { "beans": { "<bohnen-id>": 1763740000000 }, "tags": {} }
 }
 ```
+
+`next` ist die Notiz zum letzten Bezug (oder `null`): `g` −1 feiner / 1 gröber, `d` −1 weniger / 1 mehr Gramm, beide 0 = perfekt. `grind` und `dose` sind die Werte zum Zeitpunkt der Notiz.
 
 Es wird immer der ganze Stand synchronisiert. Beim Hochladen schickt die App mit `?base=` mit, welchen Stand des Workers sie zuletzt kannte. Ist der Worker inzwischen weiter, antwortet er mit 409 und seinem Stand, und die App führt beide zusammen: Pro Bohne und Dose gewinnt die jüngere Änderung (`u`), und was in `deleted` steht (90 Tage lang), bleibt gelöscht. Die Bezüge liegen getrennt im KV-Schlüssel `uses` als `{ "<bohnen-id>": { "n": 12, "last": 1763740000000 }, "_last": { "tag": "dose-2", "bean": "<bohnen-id>", "at": 1763740000000 } }` (`_last` ist die zuletzt gescannte Dose für die große Kachel), damit der Sync sie nie überschreibt.
 
@@ -158,6 +163,7 @@ Alle Aufrufe außer `GET /` brauchen den Token, entweder als Header `Authorizati
 
 | Version | Datum | Änderungen |
 |---|---|---|
+| 3.1 | 25.12.2026 | Notiz fürs nächste Mal: nach dem Bezug Feiner/Gröber, Weniger/Mehr oder Perfekt antippen, beim nächsten Scan steht es oben in der Kachel (kein neuer Worker-Code nötig) |
 | 3.0 | 25.11.2026 | Mahlgrad-Stepper ebenfalls in 0,1er-Schritten statt 0,5 |
 | 2.9 | 25.11.2026 | Gramm-Stepper in der Bohnen-Detailansicht in 0,1-g-Schritten statt 0,5 (Mahlgrad bleibt bei 0,5) |
 | 2.8 | 21.11.2026 | Konfliktschutz beim Sync (Änderungen werden zusammengeführt statt überschrieben), Tagessicherungen im Worker mit Zurückholen in den Einstellungen (neuer Worker-Code nötig); Knopf „Mitteilungs-URL“ entfernt; dunkler Look markiert die zuletzt gescannte Bohne; Strich-Symbol statt Emoji für „Bohnen“; Lupe im hellen Look in passender Farbe; Hinweise rutschen über die Update-Leiste; Gramm-Stepper geht nicht mehr auf 0 |
