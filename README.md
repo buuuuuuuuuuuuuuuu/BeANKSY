@@ -5,7 +5,7 @@ Persönliche Kaffeebohnen-App fürs iPhone, abgestimmt auf die Mühle DF54.
 **Ablauf:** iPhone an den NFC-Tag der Dose halten. BeANKSY öffnet sich direkt mit der aufgeklappten Kachel der Bohne in dieser Dose: Name, Gramm und Mahlgrad groß, dazu Röster, Röstdatum, Notiz und Bezüge. Dort kannst du auch die Bohne in der Dose wechseln.
 
 - **App:** https://buuuuuuuuuuuuuuuu.github.io/BeANKSY/
-- **Aktuelle Version:** 3.1 (steht auch ganz unten in der App)
+- **Aktuelle Version:** 3.2 (steht auch ganz unten in der App)
 
 ---
 
@@ -163,6 +163,7 @@ Alle Aufrufe außer `GET /` brauchen den Token, entweder als Header `Authorizati
 
 | Version | Datum | Änderungen |
 |---|---|---|
+| 3.2 | 25.12.2026 | X oben rechts im Fenster „Bohne bearbeiten“ (und „Neue Bohne“) zum Schließen ohne Speichern |
 | 3.1 | 25.12.2026 | Notiz fürs nächste Mal: nach dem Bezug Feiner/Gröber, Weniger/Mehr oder Perfekt antippen, beim nächsten Scan steht es oben in der Kachel (kein neuer Worker-Code nötig) |
 | 3.0 | 25.11.2026 | Mahlgrad-Stepper ebenfalls in 0,1er-Schritten statt 0,5 |
 | 2.9 | 25.11.2026 | Gramm-Stepper in der Bohnen-Detailansicht in 0,1-g-Schritten statt 0,5 (Mahlgrad bleibt bei 0,5) |
