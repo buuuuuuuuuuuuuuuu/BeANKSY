@@ -266,6 +266,24 @@
   [data-look="light"] .step-btn { border: 0; border-radius: 0; width: 56px; height: 64px; background: none; font-size: 28px; }
   [data-look="light"] .step-btn:active { background: var(--surface-2); }
 
+  /* Notiz vom letzten Bezug (oben) und Eingabe fürs nächste Mal (unter den −/+) */
+  .tip { margin: 14px 0 0; padding: 11px 14px; border: 1px solid var(--accent); border-radius: var(--radius); }
+  .tip small { display: block; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .tip b { display: block; font-family: var(--f-name); font-size: 21px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; margin-top: 4px; }
+  .tip b.done { font-size: 16px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+  [data-look="light"] .tip small, [data-look="light"] .rate small { font-family: "Geist Mono", monospace; }
+  [data-look="dark"] .tip { text-align: center; border-radius: 18px; }
+  [data-look="dark"] .tip b { font-size: 28px; font-weight: 400; letter-spacing: 0; line-height: 1.05; }
+  [data-look="dark"] .tip b.done { font-size: 20px; }
+  .rate { display: grid; grid-template-columns: 1fr 1fr 1.08fr 1.18fr .82fr; gap: 6px 5px; margin: 14px 0; }
+  .rate .rate-k { grid-column: 1 / -1; display: flex; justify-content: space-between; }
+  .rate small { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .rate small.mid { color: var(--text); }
+  .rate button { border: 1px solid var(--line-strong); background: none; border-radius: 999px; padding: 0; height: 44px; font-size: 13px; letter-spacing: -.01em; white-space: nowrap; }
+  [data-look="light"] .rate button { border-radius: 3px; }
+  .rate button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  [data-look="light"] .rate button[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+
   dl { margin: 0 0 14px; font-size: 15px; }
   dl > div { display: grid; grid-template-columns: 100px 1fr; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
   dt { color: var(--muted); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; padding-top: 3px; }
@@ -527,6 +545,12 @@ let searchQuery = '';                              // Live-Suche, nur für diese
 const expanded = new Set();
 let highlightId = null;
 
+/** Notiz zum letzten Bezug: g = Mahlgrad (-1 feiner, 1 gröber), d = Gramm (-1 weniger, 1 mehr), beide 0 = perfekt.
+    grind und dose sind die Werte, mit denen bezogen wurde. */
+function normNext(n) {
+  if (!n || typeof n !== 'object' || !Number(n.at)) return null;
+  return { g: Math.sign(Number(n.g) || 0), d: Math.sign(Number(n.d) || 0), grind: toNum(n.grind), dose: toNum(n.dose), at: Number(n.at) };
+}
 function normalize(d) {
   const out = EMPTY();
   if (!d || typeof d !== 'object') return out;
@@ -537,6 +561,7 @@ function normalize(d) {
     roaster: b.roaster ? String(b.roaster) : '',
     roastDate: b.roastDate ? String(b.roastDate) : '',
     notes: b.notes ? String(b.notes) : '',
+    next: normNext(b.next),
     archived: !!b.archived,
     createdAt: Number(b.createdAt) || 0,
     u: Number(b.u) || 0, // zuletzt geändert (für das Zusammenführen beim Sync)
@@ -701,7 +726,7 @@ function schedulePush() {
 
 /* ---------- Version & Update-Hinweis ---------- */
 // Bei jedem Update hier, in version.json und in sw.js (CACHE) dieselbe Nummer eintragen.
-const APP_VERSION = '3.0';
+const APP_VERSION = '3.1';
 $('#appVersion').textContent = `BeANKSY · Version ${APP_VERSION}`;
 async function checkVersion() {
   try {
@@ -850,6 +875,55 @@ function dialSvg(v) {
   return `<svg viewBox="0 0 310 310" aria-hidden="true">${o}</svg>`;
 }
 
+/* ---------- Notiz fürs nächste Mal ---------- */
+/** Zeitpunkt des letzten Scans dieser Bohne. Der Worker stempelt denselben Scan etwas später als die App, dann gilt die Zeit der App. */
+function scanTime(b) {
+  const w = Number(uses[b.id] && uses[b.id].last) || 0;
+  const l = readJSON('beanksy.lastScan', null);
+  const tag = l && data.tags.find(t => t.id === l.tag);
+  const local = tag && tag.beanId === b.id ? Number(l.at) || 0 : 0;
+  return local && Math.abs(w - local) < 60000 ? local : Math.max(w, local);
+}
+/** Gehört die Notiz zum aktuellen Bezug? Nach einem neuen Scan ist sie die Notiz „vom letzten Mal“ und die Eingabe wieder leer. */
+const nextIsCurrent = b => !!b.next && b.next.at >= scanTime(b);
+const replacedNext = new Map(); // Notiz vom letzten Mal, falls man sich vertippt und die neue wieder abwählt
+function setNext(b, v) {
+  const current = nextIsCurrent(b);
+  if (!current) replacedNext.set(b.id, b.next);
+  let { g, d } = current ? b.next : { g: 0, d: 0 };
+  const wasPerfect = current && !g && !d;
+  if (v === 'ok') g = d = 0;
+  else if (v[0] === 'g') g = g === Number(v.slice(1)) ? 0 : Number(v.slice(1));
+  else d = d === Number(v.slice(1)) ? 0 : Number(v.slice(1));
+  const cleared = !g && !d && (v !== 'ok' || wasPerfect);
+  b.next = cleared ? replacedNext.get(b.id) || null : { g, d, grind: b.grind, dose: b.dose, at: Date.now() };
+}
+function tipHtml(b) {
+  const n = b.next;
+  if (!n) return '';
+  const lines = [];
+  // Wurde der Wert seitdem schon in die gewünschte Richtung verstellt, nicht noch einmal dazu auffordern
+  const line = (dir, was, now, todo, done, unit) => {
+    if (!dir) return;
+    const moved = was !== null && now !== null && Math.sign(now - was) === dir;
+    lines.push(moved ? `<b class="done">✓ ${done}: ${fmt(was)} → ${fmt(now)}${unit}</b>` : `<b>${todo}</b>`);
+  };
+  line(n.g, n.grind, b.grind, n.g < 0 ? 'Feiner mahlen' : 'Gröber mahlen', n.g < 0 ? 'Schon feiner' : 'Schon gröber', '');
+  line(n.d, n.dose, b.dose, n.d < 0 ? 'Weniger Gramm' : 'Mehr Gramm', n.d < 0 ? 'Schon weniger' : 'Schon mehr', ' g');
+  if (!lines.length) lines.push(n.grind === b.grind && n.dose === b.dose ? '<b>Perfekt, so lassen</b>' : `<b>Perfekt war ${fmt(n.grind)} mit ${fmt(n.dose)} g</b>`);
+  return `<div class="tip"><small>${nextIsCurrent(b) ? 'Fürs nächste Mal notiert' : 'Letzter Bezug · ' + relTime(n.at)}</small>${lines.join('')}</div>`;
+}
+function rateHtml(b) {
+  const n = nextIsCurrent(b) ? b.next : null;
+  const btn = (v, label, on, aria) => `<button data-act="next" data-v="${v}" aria-pressed="${!!on}" aria-label="Nächstes Mal: ${aria}">${label}</button>`;
+  return `<div class="rate" role="group" aria-label="Fürs nächste Mal">
+        <div class="rate-k"><small>Mahlgrad</small><small class="mid">Nächstes Mal</small><small>Gramm</small></div>
+        ${btn('g-1', 'Feiner', n && n.g < 0, 'feiner mahlen')}${btn('g1', 'Gröber', n && n.g > 0, 'gröber mahlen')}
+        ${btn('ok', 'Perfekt', n && !n.g && !n.d, 'perfekt, so lassen')}
+        ${btn('d-1', 'Weniger', n && n.d < 0, 'weniger Gramm')}${btn('d1', 'Mehr', n && n.d > 0, 'mehr Gramm')}
+      </div>`;
+}
+
 function beanCard(b, i) {
   const open = expanded.has(b.id);
   const tags = tagsOfBean(b.id);
@@ -876,7 +950,7 @@ function beanCard(b, i) {
       ${grindOk ? `<span class="mini-scale" aria-hidden="true"><i style="left:${pct(b.grind).toFixed(1)}%"></i></span>` : ''}
     </button>
     <div class="bean-more">
-      ${open ? `
+      ${open ? `${tipHtml(b)}
       <div class="big-row">
         <div><small>Mahlgrad</small><div class="bg">${fmt(b.grind)}</div></div>
         <div class="bd"><small>Dosis</small><b>${fmt(b.dose)} g</b></div>
@@ -887,7 +961,8 @@ function beanCard(b, i) {
       <div class="stepper">
         <div><button class="step-btn" data-act="grind-" aria-label="Mahlgrad feiner">−</button><span><b>${fmt(b.grind)}</b>Mahlgrad</span><button class="step-btn" data-act="grind+" aria-label="Mahlgrad gröber">+</button></div>
         <div><button class="step-btn" data-act="dose-" aria-label="Gramm weniger">−</button><span><b>${fmt(b.dose)} g</b>Dosis</span><button class="step-btn" data-act="dose+" aria-label="Gramm mehr">+</button></div>
-      </div>`}
+      </div>
+      ${rateHtml(b)}`}
       <dl>${rows.map(([k, v, w]) => `<div${w ? ' class="w"' : ''}><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
       <div class="row">
         ${!b.archived && tags.length ? tags.map(t => `<button class="btn small swap" data-act="swap" data-tag="${esc(t.id)}">Bohne in ${esc(t.label)} wechseln</button>`).join('') : ''}
@@ -1220,6 +1295,15 @@ $('#view').addEventListener('click', async e => {
     const delta = act.endsWith('+') ? 0.1 : -0.1; // Gramm und Mahlgrad in 0,1er-Schritten
     bean[field] = Math.max(field === 'dose' ? 0.1 : 0, round((bean[field] || 0) + delta));
     return commit();
+  }
+  if (act === 'next' && bean) {
+    const top = btn.getBoundingClientRect().top;
+    setNext(bean, btn.dataset.v);
+    commit();
+    // Oben kommt oder geht eine Zeile: Knöpfe unter dem Finger halten
+    const now = document.querySelector(`#view .bean[data-id="${CSS.escape(bean.id)}"] [data-act="next"]`);
+    if (now) window.scrollBy(0, now.getBoundingClientRect().top - top);
+    return;
   }
   if (act === 'swap') return openTagSheet(btn.dataset.tag, false);
   if (act === 'edit' && bean) return openForm(bean);
