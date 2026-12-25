@@ -44,6 +44,7 @@
     --text: #121212;
     --muted: #7c786f;
     --accent: #ff4d00;
+    --perfect: #8e3fc0;
     --accent-ink: #ffffff;
     --danger: #c4372b;
     --danger-ink: #ffffff;
@@ -63,6 +64,7 @@
     --text: #efece4;
     --muted: #9a958a;
     --accent: #ff4d00;
+    --perfect: #b685e6;
     --accent-ink: #131210;
     --danger: #ff7462;
     --danger-ink: #131210;
@@ -198,6 +200,7 @@
   @media (max-width: 360px) { .big-row .bg { font-size: 84px; } }
   .ruler { position: relative; margin: 20px -16px 0; border-top: 1px solid var(--line-strong); border-bottom: 1px solid var(--line); height: 66px; overflow: hidden; }
   .ruler svg { display: block; width: 100%; height: 66px; }
+  .ruler .was path { fill: var(--perfect); stroke: var(--surface); stroke-width: 1; paint-order: stroke; }
   .ruler::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); }
   .ruler::before { content: ""; position: absolute; left: 50%; top: -1px; margin-left: -6px; border: 6px solid transparent; border-top: 8px solid var(--accent); z-index: 1; }
 
@@ -225,6 +228,16 @@
   dl { margin: 0 0 14px; font-size: 15px; }
   dl > div { display: grid; grid-template-columns: 100px 1fr; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
   dt { color: var(--muted); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; padding-top: 3px; font-family: "Geist Mono", monospace; }
+  .perfect { margin: 0 0 16px; }
+  .perfect h3, .perfect th { font-family: "Geist Mono", monospace; font-weight: 400; text-transform: uppercase; color: var(--muted); }
+  .perfect h3 { margin: 18px 0 6px; font-size: 11px; letter-spacing: .12em; color: var(--text); }
+  .perfect table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .perfect th { font-size: 10px; letter-spacing: .06em; padding: 4px 0; }
+  .perfect td { padding: 9px 0; border-top: 1px solid var(--line); white-space: nowrap; }
+  .perfect th, .perfect td { text-align: right; }
+  .perfect th:first-child, .perfect td:first-child { text-align: left; }
+  .perfect td:last-child:not(:nth-child(3)) { color: var(--muted); }
+  .perfect .btn { margin-top: 8px; }
   dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -465,7 +478,8 @@ try {
     localStorage.removeItem('kaffee.' + k);
   }
 } catch {}
-const EMPTY = () => ({ version: 1, updatedAt: 0, beans: [], tags: [], deleted: { beans: {}, tags: {} } });
+const DATA_VERSION = 2; // seit 2 gibt es bean.perfect. App-Versionen bis 3.3 schreiben 1 und lassen das Feld weg.
+const EMPTY = () => ({ version: DATA_VERSION, updatedAt: 0, beans: [], tags: [], deleted: { beans: {}, tags: {} } });
 const TAG_ID = /^[a-z0-9-]{1,40}$/; // gleiche Regel wie im Worker
 
 function readJSON(key, fallback) {
@@ -475,7 +489,8 @@ function writeJSON(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { console.warn('Speichern fehlgeschlagen', e); }
 }
 
-let data = normalize(readJSON(LS_DATA, EMPTY()));
+const stored = readJSON(LS_DATA, null);
+let data = normalize(stored);
 let dirty = readJSON(LS_DIRTY, false);
 let cfg = Object.assign({ apiUrl: '', token: '' }, readJSON(LS_CFG, {}));
 // App-Link aus dem Kurzbefehl (#/tag/<dose>?api=…&k=…) bringt den Sync-Zugang mit.
@@ -501,6 +516,21 @@ function normNext(n) {
   if (!n || typeof n !== 'object' || !Number(n.at)) return null;
   return { g: Math.sign(Number(n.g) || 0), d: Math.sign(Number(n.d) || 0), grind: toNum(n.grind), dose: toNum(n.dose), at: Number(n.at) };
 }
+/** Archiv der perfekten Einstellungen, neueste zuerst. at = Zeitpunkt und zugleich Schlüssel, roast = Röstdatum der Tüte von damals.
+    Zurückgenommene Einträge bleiben 90 Tage als { at, del } stehen, damit der Sync sie nicht wieder einfügt. */
+function normPerfect(list, next) {
+  if (!Array.isArray(list)) list = next && !next.g && !next.d ? [next] : []; // vor 3.4: „Perfekt“ aus der letzten Notiz übernehmen
+  const cutoff = Date.now() - 90 * 86400000;
+  return list.filter(p => p && Number(p.at) && (!p.del || p.at > cutoff))
+    .map(p => p.del ? { at: Number(p.at), del: true } : { at: Number(p.at), grind: toNum(p.grind), dose: toNum(p.dose), roast: p.roast ? String(p.roast) : '' })
+    .sort((a, b) => b.at - a.at);
+}
+/** Archive zweier Stände vereinen; zurückgenommen gewinnt. */
+function mergePerfect(a, b) {
+  const m = new Map(a.map(p => [p.at, p]));
+  for (const p of b) if (!m.has(p.at) || p.del) m.set(p.at, p);
+  return [...m.values()].sort((x, y) => y.at - x.at);
+}
 function normalize(d) {
   const out = EMPTY();
   if (!d || typeof d !== 'object') return out;
@@ -512,6 +542,7 @@ function normalize(d) {
     roastDate: b.roastDate ? String(b.roastDate) : '',
     notes: b.notes ? String(b.notes) : '',
     next: normNext(b.next),
+    perfect: normPerfect(b.perfect, normNext(b.next)),
     archived: !!b.archived,
     createdAt: Number(b.createdAt) || 0,
     u: Number(b.u) || 0, // zuletzt geändert (für das Zusammenführen beim Sync)
@@ -530,7 +561,8 @@ function normalize(d) {
 }
 
 // Stand des Workers beim letzten Sync. Fehlen die lokalen Daten (z. B. von Safari gelöscht), gilt 0: dann wird zusammengeführt statt überschrieben.
-let syncedAt = readJSON(LS_DATA, null) === null ? 0 : Number(readJSON('beanksy.syncedAt', 0)) || 0;
+// Ebenso bei Daten einer älteren App-Version, denn ihnen kann das Archiv aus dem Worker fehlen.
+let syncedAt = !stored || !(stored.version >= DATA_VERSION) ? 0 : Number(readJSON('beanksy.syncedAt', 0)) || 0;
 function save() { writeJSON(LS_DATA, data); writeJSON(LS_DIRTY, dirty); writeJSON('beanksy.syncedAt', syncedAt); }
 
 /* Schatten des letzten Stands: Daran erkennt commit(), welche Bohnen und Dosen sich geändert haben
@@ -552,16 +584,32 @@ function stamp(now) {
   }
   rebuildShadow();
 }
-/** Zwei Stände zusammenführen: pro Bohne/Dose gewinnt die jüngere Änderung, Gelöschtes bleibt gelöscht. */
+/** Zwei Stände zusammenführen: pro Bohne/Dose gewinnt die jüngere Änderung, Gelöschtes bleibt gelöscht.
+    Die Archive der perfekten Einstellungen werden vereint, damit kein Eintrag verloren geht. */
 function merge(local, remote) {
   const out = EMPTY();
   for (const kind of ['beans', 'tags']) {
     for (const src of [remote, local]) for (const [id, at] of Object.entries(src.deleted[kind])) out.deleted[kind][id] = Math.max(out.deleted[kind][id] || 0, at);
     const m = new Map(remote[kind].map(x => [x.id, x]));
-    for (const x of local[kind]) { const y = m.get(x.id); if (!y || x.u > y.u) m.set(x.id, x); }
+    for (const x of local[kind]) {
+      const y = m.get(x.id), win = !y || x.u > y.u ? x : y;
+      m.set(x.id, y && kind === 'beans' ? { ...win, perfect: mergePerfect(x.perfect, y.perfect) } : win);
+    }
     out[kind] = [...m.values()].filter(x => !(out.deleted[kind][x.id] >= x.u));
   }
   return out;
+}
+
+/** Hat eine App bis 3.3 den Stand im Worker geschrieben, fehlen dort die Archive: aus dem lokalen Stand ergänzen. true, wenn etwas dazukam. */
+function keepPerfect(remote, local) {
+  let added = false;
+  for (const b of remote.beans) {
+    const mine = local.beans.find(x => x.id === b.id);
+    if (!mine) continue;
+    const all = mergePerfect(mine.perfect, b.perfect);
+    if (JSON.stringify(all) !== JSON.stringify(b.perfect)) { b.perfect = all; added = true; }
+  }
+  return added;
 }
 
 /** Nach Import oder Zurückholen: Was jetzt wieder da ist, gilt nicht mehr als gelöscht. */
@@ -676,7 +724,7 @@ function schedulePush() {
 
 /* ---------- Version & Update-Hinweis ---------- */
 // Bei jedem Update hier, in version.json und in sw.js (CACHE) dieselbe Nummer eintragen.
-const APP_VERSION = '3.3';
+const APP_VERSION = '3.4';
 $('#appVersion').textContent = `BeANKSY · Version ${APP_VERSION}`;
 async function checkVersion() {
   try {
@@ -744,9 +792,16 @@ async function pull() {
   if (dirty) { await push(); return pullUses(); } // lokale Änderungen zuerst hochladen
   try {
     setSync('pending', 'Lade …');
-    const remote = normalize(await api('/data'));
-    if (remote.updatedAt > data.updatedAt) { data = remote; syncedAt = remote.updatedAt; save(); rebuildShadow(); handleTagRoute(); render(); scrollToHighlight(); }
-    else if (remote.updatedAt === data.updatedAt) { syncedAt = remote.updatedAt; save(); }
+    const raw = await api('/data');
+    const remote = normalize(raw);
+    if (dirty) { await push(); return pullUses(); } // während des Ladens etwas geändert: zusammenführen statt ersetzen
+    if (remote.updatedAt > data.updatedAt || (remote.updatedAt === data.updatedAt && syncedAt !== remote.updatedAt)) {
+      const added = !(raw.version >= DATA_VERSION) && keepPerfect(remote, data);
+      data = remote; syncedAt = remote.updatedAt;
+      if (added) { data.updatedAt = Math.max(Date.now(), remote.updatedAt + 1); dirty = true; }
+      save(); rebuildShadow(); handleTagRoute(); render(); scrollToHighlight();
+      if (added) { pullUses(); return push(); }
+    }
     else if (remote.updatedAt < data.updatedAt && data.updatedAt > 0) { dirty = true; save(); pullUses(); return push(); }
     setSync('ok', 'Synchronisiert');
     pullUses();
@@ -787,8 +842,8 @@ function updateScale() {
 }
 const pct = v => Math.max(0, Math.min(100, ((v - scaleMin) / (scaleMax - scaleMin)) * 100));
 
-/** Lineal: Nadel fest in der Mitte, Skala läuft mit dem Wert */
-function rulerSvg(v) {
+/** Lineal: Nadel fest in der Mitte, Skala läuft mit dem Wert. marks = frühere perfekte Mahlgrade, als kleine Dreiecke wie die Nadelspitze */
+function rulerSvg(v, marks = []) {
   const W = 360, c = W / 2, px = 9; // 9 px pro 0,1
   v = Number(v) || 0;
   let o = '';
@@ -799,6 +854,9 @@ function rulerSvg(v) {
     o += `<line x1="${x}" x2="${x}" y1="0" y2="${major ? 26 : half ? 17 : 10}" stroke="${major ? 'var(--text)' : 'var(--muted)'}" stroke-width="1"/>`;
     if (major) o += `<text x="${x}" y="46" text-anchor="middle" font-family="Geist Mono, monospace" font-size="11" fill="var(--muted)">${t / 10}</text>`;
   }
+  const was = [...new Set(marks)].filter(m => m !== null && m !== v && Math.abs(m - v) <= 2.2)
+    .map(m => `<path d="M${(c + (m - v) * 10 * px - 6).toFixed(1)} -1h12l-6 8z"/>`).join('');
+  if (was) o += `<g class="was">${was}</g>`;
   return `<svg viewBox="0 0 ${W} 66" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${o}</svg>`;
 }
 
@@ -811,19 +869,26 @@ function scanTime(b) {
   const local = tag && tag.beanId === b.id ? Number(l.at) || 0 : 0;
   return local && Math.abs(w - local) < 60000 ? local : Math.max(w, local);
 }
-/** Gehört die Notiz zum aktuellen Bezug? Nach einem neuen Scan ist sie die Notiz „vom letzten Mal“ und die Eingabe wieder leer. */
-const nextIsCurrent = b => !!b.next && b.next.at >= scanTime(b);
+/** Gehört die Notiz zum aktuellen Bezug? Nach einem neuen Scan ist sie die Notiz „vom letzten Mal“ und die Eingabe wieder leer.
+    Ohne Scan (Bohne nur in der Liste geöffnet) gilt das nach 3 Stunden. */
+const nextIsCurrent = b => !!b.next && b.next.at >= scanTime(b) && Date.now() - b.next.at < 3 * 3600000;
+/** Aktuell als „Perfekt“ notiert, und zwar mit den Werten, die jetzt eingestellt sind */
+const isPerfectNow = b => nextIsCurrent(b) && !b.next.g && !b.next.d && b.next.grind === b.grind && b.next.dose === b.dose;
 const replacedNext = new Map(); // Notiz vom letzten Mal, falls man sich vertippt und die neue wieder abwählt
 function setNext(b, v) {
   const current = nextIsCurrent(b);
   if (!current) replacedNext.set(b.id, b.next);
   let { g, d } = current ? b.next : { g: 0, d: 0 };
-  const wasPerfect = current && !g && !d;
+  const wasPerfect = isPerfectNow(b);
   if (v === 'ok') g = d = 0;
   else if (v[0] === 'g') g = g === Number(v.slice(1)) ? 0 : Number(v.slice(1));
   else d = d === Number(v.slice(1)) ? 0 : Number(v.slice(1));
   const cleared = !g && !d && (v !== 'ok' || wasPerfect);
-  b.next = cleared ? replacedNext.get(b.id) || null : { g, d, grind: b.grind, dose: b.dose, at: Date.now() };
+  // Perfekt abgewählt oder zum selben Bezug etwas anderes notiert: Archiveintrag zurücknehmen
+  if (wasPerfect) b.perfect = b.perfect.map(p => p.at === b.next.at ? { at: p.at, del: true } : p);
+  const at = Date.now();
+  b.next = cleared ? replacedNext.get(b.id) || null : { g, d, grind: b.grind, dose: b.dose, at };
+  if (!cleared && !g && !d) b.perfect = [{ at, grind: b.grind, dose: b.dose, roast: b.roastDate || '' }, ...b.perfect];
 }
 function tipHtml(b) {
   const n = b.next;
@@ -846,9 +911,36 @@ function rateHtml(b) {
   return `<div class="rate" role="group" aria-label="Fürs nächste Mal">
         <div class="rate-k"><small>Mahlgrad</small><small class="mid">Nächstes Mal</small><small>Gramm</small></div>
         ${btn('g-1', 'Feiner', n && n.g < 0, 'feiner mahlen')}${btn('g1', 'Gröber', n && n.g > 0, 'gröber mahlen')}
-        ${btn('ok', 'Perfekt', n && !n.g && !n.d, 'perfekt, so lassen')}
+        ${btn('ok', 'Perfekt', isPerfectNow(b), 'perfekt, so lassen')}
         ${btn('d-1', 'Weniger', n && n.d < 0, 'weniger Gramm')}${btn('d1', 'Mehr', n && n.d > 0, 'mehr Gramm')}
       </div>`;
+}
+
+/* ---------- Archiv der perfekten Einstellungen ---------- */
+const PERFECT_SHORT = 5;
+const perfectAll = new Set(); // Bohnen, bei denen das ganze Archiv gezeigt wird
+/** Alter der Röstung in Tagen am Tag des Bezugs; ohne gemerktes Röstdatum gilt das der Bohne */
+function roastAgeAt(p, b) {
+  const roast = p.roast || b.roastDate;
+  if (!roast) return null;
+  const days = Math.round((new Date(p.at).setHours(0, 0, 0, 0) - new Date(roast + 'T00:00:00').getTime()) / 86400000);
+  return days >= 0 ? days : null; // auch NaN wird null
+}
+function perfectHtml(b) {
+  const list = b.perfect.filter(p => !p.del);
+  if (!list.length) return '';
+  const all = perfectAll.has(b.id);
+  const ages = list.map(p => roastAgeAt(p, b));
+  const withAge = ages.some(a => a !== null);
+  const date = at => new Date(at).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' });
+  return `<section class="perfect">
+        <h3>Perfekt-Archiv</h3>
+        <table>
+          <thead><tr><th>Datum</th><th>Mahlgrad</th><th>Gramm</th>${withAge ? '<th>Röstalter</th>' : ''}</tr></thead>
+          <tbody>${list.slice(0, all ? undefined : PERFECT_SHORT).map((p, i) => `<tr><td>${date(p.at)}</td><td><b>${fmt(p.grind)}</b></td><td><b>${fmt(p.dose)}</b></td>${withAge ? `<td>${ages[i] === null ? '–' : `${ages[i]} ${ages[i] === 1 ? 'Tag' : 'Tage'}`}</td>` : ''}</tr>`).join('')}</tbody>
+        </table>
+        ${list.length > PERFECT_SHORT ? `<button class="btn small" data-act="perfect-all" aria-expanded="${all}">${all ? 'Weniger anzeigen' : `Alle ${list.length} anzeigen`}</button>` : ''}
+      </section>`;
 }
 
 function beanCard(b, i) {
@@ -882,7 +974,7 @@ function beanCard(b, i) {
         <div><small>Mahlgrad</small><div class="bg">${fmt(b.grind)}</div></div>
         <div class="bd"><small>Dosis</small><b>${fmt(b.dose)} g</b></div>
       </div>
-      ${grindOk ? `<div class="ruler">${rulerSvg(b.grind)}</div>` : ''}` : ''}
+      ${grindOk ? `<div class="ruler">${rulerSvg(b.grind, b.perfect.filter(p => !p.del).map(p => p.grind))}</div>` : ''}` : ''}
       ${b.archived ? '' : `
       <div class="stepper">
         <div><button class="step-btn" data-act="grind-" aria-label="Mahlgrad feiner">−</button><span><b>${fmt(b.grind)}</b>Mahlgrad</span><button class="step-btn" data-act="grind+" aria-label="Mahlgrad gröber">+</button></div>
@@ -890,6 +982,7 @@ function beanCard(b, i) {
       </div>
       ${rateHtml(b)}`}
       <dl>${rows.map(([k, v, w]) => `<div${w ? ' class="w"' : ''}><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+      ${open ? perfectHtml(b) : ''}
       <div class="row">
         ${!b.archived && tags.length ? tags.map(t => `<button class="btn small swap" data-act="swap" data-tag="${esc(t.id)}">Bohne in ${esc(t.label)} wechseln</button>`).join('') : ''}
         <button class="btn small" data-act="edit">Bearbeiten</button>
@@ -1141,7 +1234,7 @@ form.addEventListener('submit', e => {
 
   let bean = editingId ? data.beans.find(b => b.id === editingId) : null;
   if (!bean) {
-    bean = { id: uid(), createdAt: Date.now(), archived: false };
+    bean = { id: uid(), createdAt: Date.now(), archived: false, perfect: [] };
     data.beans.push(bean);
   }
   Object.assign(bean, {
@@ -1231,6 +1324,7 @@ $('#view').addEventListener('click', async e => {
     if (now) window.scrollBy(0, now.getBoundingClientRect().top - top);
     return;
   }
+  if (act === 'perfect-all' && bean) { perfectAll.has(bean.id) ? perfectAll.delete(bean.id) : perfectAll.add(bean.id); return render(); }
   if (act === 'swap') return openTagSheet(btn.dataset.tag, false);
   if (act === 'edit' && bean) return openForm(bean);
   if (act === 'archive' && bean) {
